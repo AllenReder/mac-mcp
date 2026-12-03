@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run tests
+        run: swift test
+
+      - name: Build and package mac-mcp.app
+        run: scripts/release.sh "${GITHUB_REF_NAME}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES=$(sed "s|__REPO__|${GITHUB_REPOSITORY}|g" <<'EOF'
+          ### Install / Upgrade (macOS 14+, Universal)
+
+          ```bash
+          mkdir -p ~/Applications
+          curl -fL https://github.com/__REPO__/releases/latest/download/mac-mcp-macos.zip -o /tmp/mac-mcp.zip
+          [ -x ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp ] && ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp uninstall || true
+          rm -rf ~/Applications/mac-mcp.app && ditto -xk /tmp/mac-mcp.zip ~/Applications && rm /tmp/mac-mcp.zip
+          ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp install
+          ```
+
+          > This build is ad-hoc signed (not notarized). If downloaded with a browser, clear the quarantine attribute before running:
+          > `xattr -dr com.apple.quarantine ~/Applications/mac-mcp.app`
+          > Upgrading an ad-hoc build may require re-granting macOS permissions.
+          EOF
+          )
+          gh release create "$TAG" \
+            build/mac-mcp-macos.zip \
+            build/checksums.txt \
+            --title "$TAG" \
+            --generate-notes \
+            --notes "$NOTES"

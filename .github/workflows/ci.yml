@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint scripts and workflows
+        run: |
+          bash -n scripts/*.sh
+          python3 -B -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/mcp-call.py").read_text(encoding="utf-8"))'
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck scripts/*.sh
+          fi
+
+      - name: Check script and metadata cleanliness
+        run: |
+          python3 -B - <<'PY'
+          import pathlib, plistlib, re, sys
+
+          cjk = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+          errors = []
+
+          for path in sorted(pathlib.Path("scripts").glob("*")) + sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+              if not path.is_file() or "__pycache__" in path.parts:
+                  continue
+              text = path.read_text(encoding="utf-8")
+              for idx, line in enumerate(text.splitlines(), 1):
+                  if cjk.search(line):
+                      errors.append(f"{path}:{idx}: unexpected CJK text: {line.strip()}")
+
+          with open("Resources/Info.plist", "rb") as f:
+              bundle_id = plistlib.load(f)["CFBundleIdentifier"]
+          tokens = {bundle_id}
+          parts = bundle_id.split(".")
+          if len(parts) >= 3:
+              tokens.add(parts[2])
+
+          for root in ["Sources", "scripts", ".github/workflows"]:
+              for path in sorted(pathlib.Path(root).rglob("*")):
+                  if not path.is_file() or "__pycache__" in path.parts:
+                      continue
+                  text = path.read_text(encoding="utf-8")
+                  for idx, line in enumerate(text.splitlines(), 1):
+                      for tok in tokens:
+                          if tok in line:
+                              errors.append(f"{path}:{idx}: hardcoded bundle/owner token ({tok}): {line.strip()}")
+
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          print(f"Cleanliness checks passed (0 CJK in scripts/workflows, 0 leaked {sorted(tokens)} in Sources/scripts/workflows).")
+          PY
+
+      - name: Run unit, contract, and drift tests
+        run: swift test
+
+      - name: Verify app packaging and code signature
+        run: |
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          APP="$TMP_DIR/mac-mcp.app"
+          OUT="$APP" CONFIG=debug scripts/build-app.sh
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
+          PLIST="$APP/Contents/Library/LaunchAgents/${BUNDLE_ID}.agent.plist"
+          test -f "$PLIST"
+          test "$(/usr/libexec/PlistBuddy -c "Print :Label" "$PLIST")" = "${BUNDLE_ID}.agent"
+          test "$(/usr/libexec/PlistBuddy -c "Print :AssociatedBundleIdentifiers:0" "$PLIST")" = "$BUNDLE_ID"
+          codesign --verify --deep --strict "$APP"

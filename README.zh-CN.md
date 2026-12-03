@@ -1,0 +1,125 @@
+# mac-mcp
+
+[English](README.md) | 简体中文
+
+Swift 原生实现的 macOS 本地 [MCP](https://modelcontextprotocol.io) 服务器，让 AI Agent 操作提醒事项、日历、通讯录、备忘录、邮件、信息、照片与系统通知。无第三方依赖。
+
+## 特点
+
+- **统一常驻进程持有权限** — 打包为签名的 `.app` 并注册 LaunchAgent，所有 TCC 授权集中在一个后台进程中，多个 MCP 客户端通过本机 Unix socket（`0600`）共用；常驻进程未运行时自动回退到进程内运行。
+- **按权限边界拆分工具** — 9 个领域共 23 个工具，按 `*_read` / `*_write` / `*_delete` / `*_send` 划分（默认启用 9 个），支持严格参数校验和细粒度 action 策略。
+- **默认安全** — 优先使用公开系统框架（EventKit、Contacts、PhotoKit、UserNotifications），发送和破坏性操作前弹本地确认框，创建类操作支持 `request_id` 幂等。
+- **零外部依赖** — 纯 Swift 实现，直接使用 Swift Package Manager 构建。
+
+## 快速开始
+
+**环境要求：** macOS 14 及以上（从源码构建需 Swift 6.0 / Xcode 16+）。
+
+### 从 Release 安装
+
+```bash
+mkdir -p ~/Applications
+curl -fL https://github.com/allenreder/mac-mcp/releases/latest/download/mac-mcp-macos.zip -o /tmp/mac-mcp.zip
+[ -x ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp ] && ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp uninstall || true
+rm -rf ~/Applications/mac-mcp.app && ditto -xk /tmp/mac-mcp.zip ~/Applications && rm /tmp/mac-mcp.zip
+~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp install
+```
+
+> 预编译包为临时签名（未公证）。若通过浏览器下载，请先清除隔离属性：`xattr -dr com.apple.quarantine ~/Applications/mac-mcp.app`。升级临时签名版本后，系统可能需要重新授权。
+
+### 或从源码构建
+
+```bash
+git clone https://github.com/allenreder/mac-mcp.git
+cd mac-mcp
+scripts/install.sh
+```
+
+传入自己的签名证书可在重装后保留系统授权：
+
+```bash
+SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" scripts/install.sh
+```
+
+### 接入 MCP 客户端
+
+以 Claude Code 为例：
+
+```bash
+claude mcp add mac -- ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp
+```
+
+或写入任意客户端的 JSON 配置（若客户端不展开 `~`，请写绝对路径）：
+
+```json
+{
+  "mcpServers": {
+    "mac": {
+      "command": "~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp"
+    }
+  }
+}
+```
+
+首次使用时，让 Agent 调用 `access_read`（`{"action": "status"}`）检查权限，缺少的调用 `access_request` 申请；完全磁盘访问（用于信息和邮件搜索）会自动打开对应系统设置页。
+
+## 工具
+
+| 领域 | 分组 | 工具 | 后端 |
+|---|---|---|---|
+| 权限 | `core` | `access_read`、`access_request` | — |
+| 提醒事项 | `core` | `reminders_read`、`reminders_write`、`reminders_delete` | EventKit |
+| 日历 | `core` | `calendar_read`、`calendar_write`、`calendar_delete` | EventKit |
+| 通讯录 | `core` | `contacts_read`、`contacts_write`、`contacts_delete` | Contacts |
+| 备忘录 | `core` | `notes_read`、`notes_write`、`notes_delete` | JXA |
+| 邮件 | `comms` | `mail_read`、`mail_write`、`mail_delete`、`mail_send` | Envelope Index + AppleScript |
+| 信息 | `comms` | `messages_read`、`messages_send` | `chat.db` + AppleScript |
+| 照片 | `media` | `photos_read`、`photos_write` | PhotoKit + AppleScript |
+| 通知 | `notify` | `notify`（`post`、`ask`、`speak`） | UserNotifications、AppKit |
+
+- **默认启用（`"default"`）：** `access_read`、`access_request`、`reminders_read`、`reminders_write`、`calendar_read`、`calendar_write`、`contacts_read`、`notes_read`、`notes_write`。
+- **完整 schema：** 运行 `mac-mcp tools --all` 查看全部工具和 action 定义。
+- **实验性功能：** `mail_send`、`messages_send`、邮件草稿操作（`draft_get`、`draft_update`、`reply_draft`、`forward_draft`）、邮件/备忘录 `attachment_export` 以及照片语义搜索（`query`）默认隐藏，需配置 `experimental = true` 开启。
+
+## 配置
+
+可选配置文件路径为 `~/.config/mac-mcp/config.toml`（可用 `MAC_MCP_CONFIG` 覆盖）：
+
+```toml
+tools = ["default", "comms", "photos_read"]  # 分组名、工具名或 "all"
+experimental = false                         # 开启实验性 action
+
+[policy]                                     # allow / confirm / deny
+mail_send = "confirm"
+"reminders_delete.list" = "deny"
+
+[files]                                      # 附件及导入导出允许访问的根目录
+roots = ["~"]
+```
+
+发送类工具（`mail_send`、`messages_send`）默认策略为 `confirm`；显式设为 `allow` 时跳过本地确认框。
+
+## 命令行与开发
+
+```bash
+swift build && swift test
+.build/debug/mac-mcp tools --all                         # 查看完整工具 schema
+.build/debug/mac-mcp spec                                # 导出机器可读接口规格
+.build/debug/mac-mcp call reminders_read '{"action":"lists"}' --all
+scripts/mcp-call.py access_read '{"action":"status"}'    # 通过已安装的常驻进程调用
+```
+
+其他子命令：`mac-mcp`（stdio 入口）、`serve`（进程内 stdio）、`status`、`install` / `uninstall`、`request <domain> [target_app]`。
+
+## 卸载
+
+```bash
+BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" ~/Applications/mac-mcp.app/Contents/Info.plist)
+~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp uninstall
+rm -rf ~/Applications/mac-mcp.app ~/Library/Application\ Support/mac-mcp ~/Library/Logs/mac-mcp ~/.config/mac-mcp
+tccutil reset All "$BUNDLE_ID"
+```
+
+## 许可证
+
+[MIT](LICENSE)
