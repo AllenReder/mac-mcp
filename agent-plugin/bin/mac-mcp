@@ -1,0 +1,20 @@
+#!/bin/bash
+# Start the stdio entry of the locally installed mac-mcp.app.
+#
+# Agent Plugins only allow a bare or package-relative `command`, and this package ships
+# no binary, so this script forwards to the app the user installed. It downloads and
+# installs nothing. The app connects to its background LaunchAgent, which holds the
+# macOS privacy permissions.
+set -euo pipefail
+
+home="$(cd ~ 2>/dev/null && pwd || true)"  # bash falls back to the passwd entry when HOME is unset
+for app in "$home/Applications/mac-mcp.app" "/Applications/mac-mcp.app"; do
+  bin="$app/Contents/MacOS/mac-mcp"
+  if [ -x "$bin" ]; then
+    exec "$bin" "$@"
+  fi
+done
+
+echo "mac-mcp: mac-mcp.app was not found in ~/Applications or /Applications." >&2
+echo "Install it first: https://github.com/AllenReder/mac-mcp#quick-start" >&2
+exit 127

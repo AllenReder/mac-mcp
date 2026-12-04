@@ -1,0 +1,32 @@
+{
+  "manifest_version": "0.3",
+  "name": "mac-mcp",
+  "display_name": "mac-mcp",
+  "version": "0.1.0",
+  "description": "Native Swift MCP server for macOS personal data: Reminders, Calendar, Contacts, Notes, Mail, Messages, Photos and notifications.",
+  "long_description": "For the full setup, install mac-mcp.app to ~/Applications and run `mac-mcp install`: its background LaunchAgent then holds the macOS privacy permissions for every client. Without it, this bundle runs in-process and macOS attributes permissions to the host app. See https://github.com/AllenReder/mac-mcp#quick-start.",
+  "author": {
+    "name": "Allen Reder",
+    "url": "https://github.com/AllenReder"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AllenReder/mac-mcp"
+  },
+  "homepage": "https://github.com/AllenReder/mac-mcp",
+  "support": "https://github.com/AllenReder/mac-mcp/issues",
+  "license": "MIT",
+  "keywords": ["macos", "reminders", "calendar", "contacts", "notes", "mail", "messages", "photos"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/mac-mcp.app/Contents/MacOS/mac-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/server/mac-mcp.app/Contents/MacOS/mac-mcp",
+      "args": []
+    }
+  },
+  "tools_generated": true,
+  "compatibility": {
+    "platforms": ["darwin"]
+  }
+}

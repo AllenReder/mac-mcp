@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.AllenReder/mac-mcp",
+  "title": "mac-mcp",
+  "description": "Native Swift MCP server for macOS Reminders, Calendar, Contacts, Notes, Mail, Messages, Photos.",
+  "repository": {
+    "url": "https://github.com/AllenReder/mac-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/AllenReder/mac-mcp",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/AllenReder/mac-mcp/releases/download/v0.1.0/mac-mcp-macos.mcpb",
+      "fileSha256": "2072b24874ab9c38354a3e9305b9da6595bfdc006440bf871f252106062ab679",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

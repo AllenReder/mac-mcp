@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="600" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="48" y="70" font-size="40" font-weight="700" fill="#0f172a">mac-mcp</text>
+  <text x="48" y="104" font-size="19" fill="#475569">Native Swift MCP server for macOS personal data · zero third-party dependencies</text>
+
+  <!-- Column 1: clients -->
+  <text x="48" y="160" font-size="14" font-weight="700" fill="#64748b" letter-spacing="1.5">MCP CLIENTS</text>
+  <g font-size="17" fill="#0f172a">
+    <rect x="48" y="176" width="270" height="52" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="68" y="208">Hermes Agent</text>
+    <rect x="48" y="240" width="270" height="52" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="68" y="272">Claude Code</text>
+    <rect x="48" y="304" width="270" height="52" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="68" y="336">Codex · Cursor</text>
+    <rect x="48" y="368" width="270" height="52" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+    <text x="68" y="400" fill="#475569">Any MCP client</text>
+  </g>
+  <text x="48" y="456" font-size="15" fill="#475569">Each client starts the</text>
+  <text x="48" y="478" font-size="15" fill="#475569"><tspan font-family="Menlo, monospace" fill="#0f172a">mac-mcp</tspan> stdio entry</text>
+
+  <!-- Arrow 1 -->
+  <line x1="330" y1="298" x2="418" y2="298" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="374" y="280" font-size="13" fill="#475569" text-anchor="middle">Unix socket</text>
+  <text x="374" y="322" font-size="13" fill="#475569" text-anchor="middle" font-family="Menlo, monospace">0600</text>
+
+  <!-- Column 2: LaunchAgent -->
+  <text x="430" y="160" font-size="14" font-weight="700" fill="#64748b" letter-spacing="1.5">BACKGROUND AGENT</text>
+  <rect x="430" y="176" width="340" height="364" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="454" y="214" font-size="22" font-weight="700" fill="#1e3a8a">mac-mcp.app</text>
+  <text x="454" y="240" font-size="15" fill="#1e40af">Signed LaunchAgent, one process</text>
+  <g font-size="16" fill="#0f172a">
+    <circle cx="462" cy="282" r="4" fill="#2563eb"/>
+    <text x="476" y="288">Holds every macOS privacy grant</text>
+    <circle cx="462" cy="322" r="4" fill="#2563eb"/>
+    <text x="476" y="328">23 tools: <tspan font-family="Menlo, monospace" font-size="14">_read _write</tspan></text>
+    <text x="476" y="350"><tspan font-family="Menlo, monospace" font-size="14">_delete _send</tspan>, 9 on by default</text>
+    <circle cx="462" cy="384" r="4" fill="#2563eb"/>
+    <text x="476" y="390">Policy per action:</text>
+    <text x="476" y="412">allow / confirm / deny</text>
+    <circle cx="462" cy="446" r="4" fill="#2563eb"/>
+    <text x="476" y="452">Local confirmation dialog</text>
+    <text x="476" y="474">before sends and deletes</text>
+    <circle cx="462" cy="508" r="4" fill="#2563eb"/>
+    <text x="476" y="514"><tspan font-family="Menlo, monospace" font-size="14">request_id</tspan> idempotency</text>
+  </g>
+
+  <!-- Arrow 2 -->
+  <line x1="782" y1="298" x2="860" y2="298" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Column 3: Apple -->
+  <text x="872" y="160" font-size="14" font-weight="700" fill="#64748b" letter-spacing="1.5">APPLE FRAMEWORKS &amp; APPS</text>
+  <g font-size="17" fill="#0f172a">
+    <rect x="872" y="176" width="280" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="892" y="203">Reminders · Calendar</text>
+    <text x="892" y="226" font-size="14" fill="#64748b">EventKit</text>
+    <rect x="872" y="248" width="280" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="892" y="275">Contacts · Photos</text>
+    <text x="892" y="298" font-size="14" fill="#64748b">Contacts · PhotoKit</text>
+    <rect x="872" y="320" width="280" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="892" y="347">Notes · Mail · Messages</text>
+    <text x="892" y="370" font-size="14" fill="#64748b">AppleScript / JXA</text>
+    <rect x="872" y="392" width="280" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="892" y="419">Mail &amp; Messages search</text>
+    <text x="892" y="442" font-size="14" fill="#64748b">Local databases (read-only)</text>
+    <rect x="872" y="464" width="280" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="892" y="491">Notifications</text>
+    <text x="892" y="514" font-size="14" fill="#64748b">UserNotifications · AppKit</text>
+  </g>
+</svg>

@@ -4,6 +4,8 @@
 
 Swift 原生实现的 macOS 本地 [MCP](https://modelcontextprotocol.io) 服务器，让 AI Agent 操作提醒事项、日历、通讯录、备忘录、邮件、信息、照片与系统通知。无第三方依赖。
 
+![mac-mcp 架构](docs/architecture.png)
+
 ## 特点
 
 - **统一常驻进程持有权限** — 打包为签名的 `.app` 并注册 LaunchAgent，所有 TCC 授权集中在一个后台进程中，多个 MCP 客户端通过本机 Unix socket（`0600`）共用；常驻进程未运行时自动回退到进程内运行。
@@ -59,6 +61,15 @@ claude mcp add mac -- ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp
     }
   }
 }
+```
+
+### Hermes 及其他 Agent Plugins 客户端
+
+[`agent-plugin/`](agent-plugin) 是一个 [Agent Plugins v1](https://agent-plugins.org) 插件包：包含 `mac` MCP server，以及一份教 Agent 处理权限流程和工具约定的 skill。它启动的是上面安装好的 app，包内不含二进制。在 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 中：
+
+```bash
+hermes plugins install mac-mcp
+hermes plugins enable mac-mcp
 ```
 
 首次使用时，让 Agent 调用 `access_read`（`{"action": "status"}`）检查权限，缺少的调用 `access_request` 申请；完全磁盘访问（用于信息和邮件搜索）会自动打开对应系统设置页。

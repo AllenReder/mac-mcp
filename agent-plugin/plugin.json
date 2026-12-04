@@ -1,0 +1,55 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mac-mcp",
+  "version": "0.1.0",
+  "description": "Native macOS personal data for agents: Reminders, Calendar, Contacts, Notes, Mail, Messages, Photos and notifications, through the locally installed mac-mcp.app MCP server.",
+  "author": {
+    "name": "Allen Reder",
+    "url": "https://github.com/AllenReder"
+  },
+  "homepage": "https://github.com/AllenReder/mac-mcp",
+  "repository": "https://github.com/AllenReder/mac-mcp",
+  "license": "MIT",
+  "keywords": [
+    "macos",
+    "mcp",
+    "model-context-protocol",
+    "apple-reminders",
+    "apple-calendar",
+    "apple-contacts",
+    "apple-notes",
+    "apple-mail",
+    "imessage",
+    "apple-photos",
+    "eventkit",
+    "swift",
+    "hermes"
+  ],
+  "extensions": {
+    "com.nousresearch.hermes": {
+      "servers": {
+        "mac": {
+          "app": {
+            "darwin": {
+              "presence": "bundle",
+              "location": [
+                {
+                  "kind": "app_bundle",
+                  "name": "mac-mcp.app"
+                }
+              ],
+              "version": {
+                "kind": "plist"
+              }
+            }
+          },
+          "requires": {
+            "app": true,
+            "min_version": "0.1.0"
+          },
+          "timeout": 180
+        }
+      }
+    }
+  }
+}

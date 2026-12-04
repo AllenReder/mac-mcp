@@ -4,6 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 A native Swift [MCP](https://modelcontextprotocol.io) server for personal data on macOS — Reminders, Calendar, Contacts, Notes, Mail, Messages, Photos, and system notifications. Zero third-party dependencies.
 
+![mac-mcp architecture](docs/architecture.png)
+
 ## Features
 
 - **One LaunchAgent owns all permissions** — Ships as a signed `.app` holding macOS TCC grants in a single background process, shared across every MCP client over a local Unix socket (`0600`) with in-process fallback.
@@ -59,6 +61,15 @@ Or add it to any client's JSON config (use an absolute path if `~` is not expand
     }
   }
 }
+```
+
+### Hermes and other Agent Plugins clients
+
+[`agent-plugin/`](agent-plugin) is an [Agent Plugins v1](https://agent-plugins.org) package: the `mac` MCP server plus a skill that teaches the agent the permission flow and tool conventions. It starts the app you installed above and ships no binary. For [Hermes Agent](https://github.com/NousResearch/hermes-agent):
+
+```bash
+hermes plugins install mac-mcp
+hermes plugins enable mac-mcp
 ```
 
 On first use, ask your agent to call `access_read` (`{"action": "status"}`) and `access_request` for any missing permissions. Full Disk Access (for Messages and Mail search) opens System Settings directly.

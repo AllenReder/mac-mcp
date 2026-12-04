@@ -43,6 +43,7 @@ jobs:
           )
           gh release create "$TAG" \
             build/mac-mcp-macos.zip \
+            build/mac-mcp-macos.mcpb \
             build/checksums.txt \
             --title "$TAG" \
             --generate-notes \
