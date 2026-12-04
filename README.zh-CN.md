@@ -1,5 +1,7 @@
 # mac-mcp
 
+[![AllenReder/mac-mcp MCP server](https://glama.ai/mcp/servers/AllenReder/mac-mcp/badges/score.svg)](https://glama.ai/mcp/servers/AllenReder/mac-mcp)
+
 [English](README.md) | 简体中文
 
 Swift 原生实现的 macOS 本地 [MCP](https://modelcontextprotocol.io) 服务器，让 AI Agent 操作提醒事项、日历、通讯录、备忘录、邮件、信息、照片与系统通知。无第三方依赖。
@@ -73,6 +75,10 @@ hermes plugins enable mac-mcp
 ```
 
 首次使用时，让 Agent 调用 `access_read`（`{"action": "status"}`）检查权限，缺少的调用 `access_request` 申请；完全磁盘访问（用于信息和邮件搜索）会自动打开对应系统设置页。
+
+### 在 Glama 上试用
+
+mac-mcp 已收录在 [Glama](https://glama.ai/mcp/servers/AllenReder/mac-mcp)。安装前可以在那里浏览工具列表、查看质量评分，并用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线试用。
 
 ## 工具
 

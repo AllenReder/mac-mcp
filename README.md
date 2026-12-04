@@ -1,5 +1,7 @@
 # mac-mcp
 
+[![AllenReder/mac-mcp MCP server](https://glama.ai/mcp/servers/AllenReder/mac-mcp/badges/score.svg)](https://glama.ai/mcp/servers/AllenReder/mac-mcp)
+
 English | [简体中文](README.zh-CN.md)
 
 A native Swift [MCP](https://modelcontextprotocol.io) server for personal data on macOS — Reminders, Calendar, Contacts, Notes, Mail, Messages, Photos, and system notifications. Zero third-party dependencies.
@@ -73,6 +75,10 @@ hermes plugins enable mac-mcp
 ```
 
 On first use, ask your agent to call `access_read` (`{"action": "status"}`) and `access_request` for any missing permissions. Full Disk Access (for Messages and Mail search) opens System Settings directly.
+
+### Try it on Glama
+
+mac-mcp is listed on [Glama](https://glama.ai/mcp/servers/AllenReder/mac-mcp). There you can browse its tools, check its quality score, and try it in the [MCP Inspector](https://glama.ai/mcp/inspector) before installing.
 
 ## Tools
 
