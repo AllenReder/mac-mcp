@@ -34,7 +34,7 @@ public final class ConfigProvider: @unchecked Sendable {
     return config
   }
 
-  /// Reloads the config if the file changed, returning true on a successful update. Retains the previous config on parse or validation failure, recording lastError and logging.
+  /// Retain previous app settings on errors, but revoke filesystem grants immediately.
   @discardableResult
   public func reloadIfChanged() -> Bool {
     lock.lock()
@@ -52,7 +52,9 @@ public final class ConfigProvider: @unchecked Sendable {
       let msg = (error as? ToolError)?.message ?? error.localizedDescription
       _lastError = msg
       log?("Failed to load config \(path): \(msg)")
-      return false
+      let revoked = config.filesystem.canRead
+      config.filesystem = FilesystemConfig()
+      return revoked
     }
   }
 }
@@ -264,6 +266,17 @@ public final class MCPSession: @unchecked Sendable {
     guard let result else {
       await writer.send(["jsonrpc": "2.0", "id": rid, "error": ["code": -32602, "message": .string("Unknown tool: \(name)")]])
       return
+    }
+    // A confirmation or a long search can outlive the grants used to start it.
+    if name == "files_read" && !result.isError {
+      if configProvider.reloadIfChanged(), lock.withLock({ initialized }) {
+        await writer.send(["jsonrpc": "2.0", "method": "notifications/tools/list_changed"])
+      }
+      guard configProvider.current == config else {
+        let error = ToolError(.permissionDenied, "Configuration changed during file access. Check the current grants.")
+        await reply(rid, encode(ToolRegistry.errorResult(error)))
+        return
+      }
     }
     let action = arguments["action"]?.stringValue.map { ".\($0)" } ?? ""
     log(String(format: "call %@%@ %@ %.0fms", name, action, result.isError ? "error" : "ok", Date().timeIntervalSince(start) * 1000))

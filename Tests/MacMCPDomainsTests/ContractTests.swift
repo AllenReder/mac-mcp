@@ -4,11 +4,16 @@ import Testing
 @testable import MacMCPCore
 @testable import MacMCPDomains
 
-private func allConfig() -> Config {
-  var cfg = Config()
-  cfg.tools = ["all"]
-  cfg.experimental = true
-  return cfg
+private func allConfig() throws -> Config {
+  try Config.parse("""
+    tools = ["all"]
+    experimental = true
+    [filesystem]
+    enabled = true
+    read_roots = ["/example"]
+    write_roots = ["/example/out"]
+    delete_roots = ["/example/out"]
+    """)
 }
 
 private func repoRoot() -> URL {
@@ -94,14 +99,16 @@ private func schemaAllowsNull(_ schema: JSON) -> Bool {
 
 @Test func toolInventoryAndClientCompatibility() throws {
   let registry = ToolRegistry(tools: AllTools.make())
-  #expect(registry.tools.count == 23)
-  #expect(registry.tools.reduce(0) { $0 + $1.actions.count } == 67)
-  #expect(registry.tools.reduce(0) { $0 + $1.params.count } == 208)
+  #expect(registry.tools.count == 26)
+  #expect(registry.tools.reduce(0) { $0 + $1.actions.count } == 88)
+  #expect(registry.tools.reduce(0) { $0 + $1.params.count } == 243)
   #expect(ToolRegistry.defaultTools.count == 9)
 
-  let list = try #require(registry.listJSON(config: allConfig()).arrayValue)
-  #expect(list.count == 23)
-  #expect(list.reduce(0) { $0 + ($1["inputSchema"]?["properties"]?.objectValue?.count ?? 0) } == 224)
+  let cfg = try allConfig()
+  let list = try #require(registry.listJSON(config: cfg).arrayValue)
+  #expect(registry.catalogJSON == .array(list))
+  #expect(list.count == 26)
+  #expect(list.reduce(0) { $0 + ($1["inputSchema"]?["properties"]?.objectValue?.count ?? 0) } == 262)
 
   var nullableCount = 0
   for (tool, entry) in zip(registry.tools, list) {
@@ -161,11 +168,11 @@ private func schemaAllowsNull(_ schema: JSON) -> Bool {
   #expect(encoded.firstMatch(of: cjk) == nil)
 }
 
-// MARK: - 2. Full-Surface (23/67/224) Schema ↔ ToolRegistry.validate Contract & Negative Tests
+// MARK: - 2. Full-Surface Schema ↔ ToolRegistry.validate Contract & Negative Tests
 
 @Test func schemaMatchesRuntimeValidationAcrossAllToolsActionsAndParams() throws {
   let registry = ToolRegistry(tools: AllTools.make())
-  let cfg = allConfig()
+  let cfg = try allConfig()
 
   for tool in registry.tools {
     let described = registry.describe(tool, config: cfg)

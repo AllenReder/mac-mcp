@@ -4,14 +4,14 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A native Swift [MCP](https://modelcontextprotocol.io) server for personal data on macOS — Reminders, Calendar, Contacts, Notes, Mail, Messages, Photos, and system notifications. Zero third-party dependencies.
+A native Swift [MCP](https://modelcontextprotocol.io) server for personal data on macOS — Reminders, Calendar, Contacts, Notes, Mail, Messages, Photos, system notifications and access to selected folders. Zero third-party dependencies.
 
 ![mac-mcp architecture](docs/architecture.png)
 
 ## Features
 
 - **One LaunchAgent owns all permissions** — Ships as a signed `.app` holding macOS TCC grants in a single background process, shared across every MCP client over a local Unix socket (`0600`) with in-process fallback.
-- **Permission-scoped tools** — 23 tools split by domain and boundary (`*_read`, `*_write`, `*_delete`, `*_send`), 9 enabled by default, with strict schema validation and per-action policies.
+- **Permission-scoped tools** — 26 tools split by domain and boundary (`*_read`, `*_write`, `*_delete`, `*_send`), 9 enabled by default, with strict schema validation and per-action policies.
 - **Safe by default** — Uses public Apple frameworks first (EventKit, Contacts, PhotoKit, UserNotifications), shows a local confirmation dialog before sends or destructive actions, and supports `request_id` idempotency.
 - **Zero dependencies** — Pure Swift, built directly with Swift Package Manager.
 
@@ -93,6 +93,7 @@ mac-mcp is listed on [Glama](https://glama.ai/mcp/servers/AllenReder/mac-mcp). T
 | Messages | `comms` | `messages_read`, `messages_send` | `chat.db` + AppleScript |
 | Photos | `media` | `photos_read`, `photos_write` | PhotoKit + AppleScript |
 | Notify | `notify` | `notify` (`post`, `ask`, `speak`) | UserNotifications, AppKit |
+| Local files | `files` | `files_read`, `files_write`, `files_delete` | Foundation, Darwin, Spotlight |
 
 - **Default tools (`"default"`):** `access_read`, `access_request`, `reminders_read`, `reminders_write`, `calendar_read`, `calendar_write`, `contacts_read`, `notes_read`, `notes_write`.
 - **Full schema:** run `mac-mcp tools --all`.
@@ -115,6 +116,55 @@ roots = ["~"]
 ```
 
 Send actions (`mail_send`, `messages_send`) default to `confirm`; setting a policy to `allow` skips confirmation dialogs.
+
+### Read local files
+
+Add `"files"` to the top-level `tools` array, keeping any existing selections. Then opt in and grant individual folders under `[filesystem]`, even if you already use `"all"`. The legacy `[files].roots` setting only controls attachments and imports/exports. Every client of the same background agent shares these grants. Start with a small folder.
+
+```toml
+tools = ["default", "files"]
+
+[filesystem]
+enabled = true
+read_roots = ["~/Documents/Shared"]
+write_roots = []
+delete_roots = []
+exclude = ["**/build/**", "*.log"]
+show_hidden = false
+```
+
+Start with `files_read` action `roots`, then browse with `list`, `tree` or `stat`. Use absolute or `~/` paths. Exclusions match each name below the grant, case-insensitively. Both `build` and `**/build/**` skip build directories and their contents. Dotfiles and Finder-hidden items are hidden by default. Symlinks, multiply linked files, special files, the active config and sensitive names such as `.ssh`, `.git`, `.env` and `*.pem` are always skipped. Invalid config reloads suspend file grants.
+
+- `read` pages UTF-8 text from a one-based line offset. Pages default to 200 lines and cap text at 64 KiB. Long lines can span pages. Replace `offset` with `cursor` to continue. Restart after a version conflict.
+- `search` filters files by name, extension, date and size. For a filename query, `"indexed": true` prefers Spotlight and falls back to traversal on no hits or unavailable indexing. Indexed results may omit files.
+- `grep` matches case-sensitive literal text with line numbers and context. Each call scans up to 16 MiB, up to 2 MiB per file, skipping lines over 64 KiB. Traversals inspect up to 10,000 entries and recursive searches reach 32 levels. Narrow the scope on partial-result warnings.
+- Pass `next_cursor` back as `cursor` with the same filters. Disable individual actions under `[policy]`, e.g. `"files_read.grep" = "deny"`.
+
+```json
+{"action":"search","path":"~/Documents/Shared","query":"meeting","extensions":["md"],"sort":"modified","order":"desc"}
+```
+
+### Preview and manage files
+
+`files_read.preview` returns a JPEG of an image or PDF page. For selected office formats, Quick Look renders a temporary copy. Use `extract` for embedded PDF text or `ocr` for on-device Vision recognition of images and scanned pages. The input limit is 32 MiB. Pages start at 1. Extraction and OCR accept `page` and `page_count` (up to 4 pages and 64 KiB of text per call).
+
+To enable changes, add existing folders to `write_roots` or `delete_roots` above. Each must fall under a read root. Changes prompt by default. Trash and iCloud download always require approval. Preview with `dry_run: true`. Give each operation a unique `request_id` and reuse it only with identical arguments. The running process caches up to 512 receipts for up to 24 hours. Check the file state after a restart or an expired receipt.
+
+| Tool and action | Requirements and behavior |
+|---|---|
+| `files_write.create`, `mkdir` | Create a text file or a single folder under an existing directory. Collisions fail. |
+| `write`, `append`, `edit` | Supply `version` from `stat` or `read` as `if_version`. Edits require a unique literal `old_text` match. Both versions must fit in 1 MiB of UTF-8 text. |
+| `copy`, `move` | Include the new name in `destination`. The source needs read access, the destination needs write access, and same-volume moves require delete access at the source. Limit each tree to 512 items and 32 levels, each copy to 128 MiB. For batches send up to 16 independent pairs in `items`. Processing stops on failure. Inspect individual results and `not_attempted`. |
+| `tag`, `reveal`, `download` | Require write access. Set Finder labels with `tags` and `if_version`, or reveal an item in Finder. Check `stat` for local availability and available tags. Browsing only reads metadata for cloud placeholders. Downloads wait up to 15 seconds, then use `stat` to check again. |
+| `files_delete.trash` | Move items under a delete grant to the same volume's Trash. Stop on protected descendants or unavailable Trash. |
+
+After exporting a Mail or Notes attachment, the file tools can read it only if the destination also falls under `read_roots`. Photos and Mail imports still use `[files].roots`. For cloud items, first check that `stat` reports `local: true`.
+
+To preview an edit in a writable folder, substitute the current version below.
+
+```json
+{"action":"edit","path":"~/Documents/Shared/notes.md","if_version":"VERSION","old_text":"Draft","new_text":"Final","dry_run":true}
+```
 
 ## CLI & Development
 

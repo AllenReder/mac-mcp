@@ -56,6 +56,9 @@ public final class ToolRegistry: @unchecked Sendable {
 
   /// Returns true if the tool is enabled by config (by group name, tool name, "default", or "all").
   public func isExposed(_ tool: ToolSpec, config: Config) -> Bool {
+    if tool.group == "files" && !config.filesystem.canRead { return false }
+    if tool.name == "files_write" && !config.filesystem.canWrite { return false }
+    if tool.name == "files_delete" && !config.filesystem.canTrash { return false }
     for entry in config.tools {
       if entry == "all" || entry == tool.name || entry == tool.group { return true }
       if entry == "default" && Self.defaultTools.contains(tool.name) { return true }
@@ -65,6 +68,10 @@ public final class ToolRegistry: @unchecked Sendable {
 
   /// Resolves the authorization policy (allow / confirm / deny) and whether it came explicitly from user config.
   public func policy(_ tool: ToolSpec, _ action: ActionSpec, config: Config) -> (String, Bool) {
+    if tool.group == "files" && action.effect != .read {
+      return (config.fileChangePolicy(tool: tool.name, action: action.name),
+        config.policy["\(tool.name).\(action.name)"] != nil || config.policy[tool.name] != nil)
+    }
     if let p = config.policy[action.name.isEmpty ? tool.name : "\(tool.name).\(action.name)"] ?? config.policy[tool.name] {
       return (p, true)
     }
@@ -96,6 +103,13 @@ public final class ToolRegistry: @unchecked Sendable {
 
   public func listJSON(config: Config) -> JSON {
     .array(exposedTools(config: config).map { describe($0, config: config) })
+  }
+
+  /// Schema export only. Never grant access to produce the offline catalog.
+  public var catalogJSON: JSON {
+    var config = Config()
+    config.experimental = true
+    return .array(tools.map { describe($0, config: config) })
   }
 
   public func describe(_ tool: ToolSpec, config: Config) -> JSON {
@@ -178,13 +192,17 @@ public final class ToolRegistry: @unchecked Sendable {
     guard let tool = tool(named: name) else { return nil }
     do {
       guard isExposed(tool, config: config) else {
+        if tool.group == "files" {
+          throw ToolError(.disabledByConfig, "File access is disabled",
+            fix: "Select files in tools, enable [filesystem] and configure the appropriate read, write or delete roots locally.")
+        }
         throw ToolError(
           .disabledByConfig, "Tool \(name) is not enabled",
           fix: "Add \"\(name)\" or group \"\(tool.group)\" to tools in \(Config.path)")
       }
       let (action, args) = try validate(tool, arguments, config: config)
       // Retries with the same request_id return the cached result without prompting again (already confirmed and will not re-execute)
-      if let rid = try args.string("request_id"),
+      if tool.group != "files", let rid = try args.string("request_id"),
         let cached = await IdempotencyCache.shared.lookup(
           IdempotencyCache.key(tool: tool.name, action: action.name, requestID: rid))
       {
@@ -277,6 +295,7 @@ public final class ToolRegistry: @unchecked Sendable {
     case "confirm":
       var message: String?
       switch action.confirm {
+      case .inHandler: return
       case .never: break
       case .always(let m): message = m
       case .when(let check): message = try await check(args, ctx)
@@ -285,7 +304,7 @@ public final class ToolRegistry: @unchecked Sendable {
     default:
       if explicit { return }
       switch action.confirm {
-      case .never: return
+      case .never, .inHandler: return
       case .always(let m): try await ctx.requireConfirmation(m)
       case .when(let check):
         if let m = try await check(args, ctx) { try await ctx.requireConfirmation(m) }

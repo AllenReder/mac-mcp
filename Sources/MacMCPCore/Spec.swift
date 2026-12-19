@@ -13,7 +13,7 @@ extension ToolRegistry {
   ///   - config: Controls which tools and actions appear in `tools_list` (using the same config.toml keeps prompts identical to a live host).
   ///   - serverVersion: The mac-mcp version string.
   ///   - instructions: Server instructions returned to the client during initialize.
-  public func specJSON(config: Config, serverVersion: String, instructions: String) -> JSON {
+  public func specJSON(config: Config, serverVersion: String, instructions: String, fullCatalog: Bool = false) -> JSON {
     [
       "spec_version": .number(Double(Self.specVersion)),
       "server_version": .string(serverVersion),
@@ -21,7 +21,7 @@ extension ToolRegistry {
       "default_tools": .array(Self.defaultTools.map { .string($0) }),
       "error_codes": .array(ErrorCode.allCases.map { .string($0.rawValue) }),
       "tools": .array(tools.map(specJSON)),
-      "tools_list": listJSON(config: config),
+      "tools_list": fullCatalog ? catalogJSON : listJSON(config: config),
     ]
   }
 
@@ -66,7 +66,7 @@ extension ToolRegistry {
     switch a.confirm {
     case .never: o["confirm"] = ["kind": "never"]
     case .always(let text): o["confirm"] = ["kind": "always", "text": .string(text)]
-    case .when: o["confirm"] = ["kind": "when"]
+    case .when, .inHandler: o["confirm"] = ["kind": "when"]
     }
     switch a.availability() {
     case .verified: o["availability"] = ["status": "verified"]
