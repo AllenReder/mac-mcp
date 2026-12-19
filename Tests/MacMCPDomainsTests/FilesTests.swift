@@ -108,16 +108,15 @@ private final class Fixture {
   try FileManager.default.createSymbolicLink(at: f.root.appendingPathComponent("alias"), withDestinationURL: file)
   try FileManager.default.linkItem(at: file, to: f.root.appendingPathComponent("hard"))
   #expect(mkfifo(f.root.appendingPathComponent("pipe").path, 0o600) == 0)
-  for name in [".hidden", "PRIVATE/secret.txt", "details.LOG", "credentials.pem", ".ssh/key"] {
+  let excludedNames = [".hidden", "PRIVATE/secret.txt", "details.LOG", "credentials.pem", ".ssh/key"]
+  for name in excludedNames {
     try f.write(name, "secret")
   }
   let access = try FileAccess(f.config)
-  for path in [
-    file.path, f.root.path + "/../shared2/secret.txt", f.root.path + "/a\u{0}b",
-    f.root.path + "/link/secret.txt", f.root.path + "/alias", f.root.path + "/hard",
-    f.root.path + "/pipe", f.root.path + "/.hidden", f.root.path + "/PRIVATE/secret.txt",
-    f.root.path + "/details.LOG", f.root.path + "/credentials.pem", f.root.path + "/.ssh/key",
-  ] {
+  #expect(throws: ToolError.self) { try access.openPath(file.path) }
+  let unsafeNames = ["../shared2/secret.txt", "a\u{0}b", "link/secret.txt", "alias", "hard", "pipe"]
+  for name in unsafeNames + excludedNames {
+    let path = "\(f.root.path)/\(name)"
     #expect(throws: ToolError.self) { try access.openPath(path) }
   }
   for action in ["list", "tree", "search", "grep"] {
