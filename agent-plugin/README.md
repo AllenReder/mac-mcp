@@ -40,7 +40,7 @@ Hermes installs portable packages disabled, so enable it after installing. Herme
 
 ## Tools
 
-23 tools, 9 enabled by default:
+26 tools, 9 enabled by default:
 
 | Domain | Default | Off until enabled |
 |---|---|---|
@@ -53,6 +53,7 @@ Hermes installs portable packages disabled, so enable it after installing. Herme
 | Messages | | `messages_read`, `messages_send` |
 | Photos | | `photos_read`, `photos_write` |
 | Notifications | | `notify` |
+| Local files | | `files_read`, `files_write`, `files_delete` |
 
 Enable more in `~/.config/mac-mcp/config.toml`:
 
@@ -70,9 +71,9 @@ See the [main README](https://github.com/AllenReder/mac-mcp#configuration) for a
 
 - **Your Apple app data, locally.** Reminders, Calendar, Contacts and Photos go through Apple's frameworks (EventKit, Contacts, PhotoKit). Notes, Mail, Messages and Photos actions go through AppleScript/JXA automation of those apps. Mail and Messages search read the apps' local databases (`~/Library/Mail` Envelope Index, `~/Library/Messages/chat.db`) and need Full Disk Access.
 - **A background process.** `mac-mcp install` registers a LaunchAgent (`io.github.allenreder.mac-mcp.agent`) that holds the macOS permissions and serves every MCP client over a local Unix socket (`0600`). The plugin's launcher only starts the app's stdio entry, which connects to that agent.
-- **Network.** mac-mcp itself makes no network calls except Apple Maps place lookups (`MKLocalSearch`) when you give a place name for a location-based reminder or a Photos location search. Sending mail or messages goes through Mail and Messages. No telemetry.
+- **Network.** mac-mcp itself makes no network calls except Apple Maps place lookups (`MKLocalSearch`) when you give a place name for a location-based reminder or a Photos location search. Sending mail or messages goes through Mail and Messages. macOS handles iCloud transfers when explicitly requested. No telemetry.
 - **Changes and sends.** Write tools change your data in those apps. Sends and destructive actions show a macOS confirmation dialog by default, and you can set any tool or action to `allow`, `confirm` or `deny`.
-- **Files.** Attachment export and Photos import/export only touch paths under `[files].roots` in the config (default: your home folder).
+- **Files.** To use `files_read`, select the `files` group and set `enabled = true` and `read_roots` under `[filesystem]`. Keep optional `write_roots` and `delete_roots` under read roots. All clients share these grants. Explicit iCloud downloads require approval. Attachment export and Photos import/export only touch paths under `[files].roots` in the config (default: your home folder).
 
 ## Uninstall
 

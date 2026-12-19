@@ -80,6 +80,8 @@ public typealias ActionHandler = @Sendable (Args, ToolContext) async throws -> T
 public typealias ConfirmCheck = @Sendable (Args, ToolContext) async throws -> String?
 
 public enum ConfirmRule: Sendable {
+  /// The handler must build a preview before requesting approval.
+  case inHandler
   case never
   case always(String)
   case when(ConfirmCheck)
@@ -143,7 +145,7 @@ public struct ToolSpec: Sendable {
   public let name: String
   public let title: String
   public let description: String
-  /// Domain group: core, comms, media, or notify.
+  /// Domain group used for configuration and discovery.
   public let group: String
   public let annotation: Annot
   public let params: [Param]

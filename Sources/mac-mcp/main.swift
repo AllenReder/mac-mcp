@@ -32,7 +32,8 @@ let instructions = """
   Dates use ISO 8601: "YYYY-MM-DD" is all-day; "YYYY-MM-DDTHH:MM" uses local time zone; explicit offsets are preserved.
   Common params: cursor=next_cursor for pagination; request_id=24h idempotency key; if_version=expected version (CONFLICT if changed); boolean flags default false unless noted.
   mac-mcp prompts the user directly when confirmation is required—do not ask again in chat. If declined (PERMISSION_DENIED), do not retry.
-  On permission errors, call access_read(action: "status") first, then access_request if needed.
+  For files_read, use roots to discover granted folders. Only the user can change folder grants in the local config.
+  On app permission errors, call access_read(action: "status") first, then access_request if needed.
   """
 
 func log(_ s: String) {
@@ -265,16 +266,8 @@ case "status":
 
 case "tools":
   let registry = makeRegistry()
-  let config: Config
-  if allFlag {
-    var c = Config()
-    c.tools = ["all"]
-    c.experimental = true
-    config = c
-  } else {
-    config = loadValidatedConfig(registry)
-  }
-  print(registry.listJSON(config: config).encoded(pretty: true))
+  let list = allFlag ? registry.catalogJSON : registry.listJSON(config: loadValidatedConfig(registry))
+  print(list.encoded(pretty: true))
 
 case "spec":
   let registry = makeRegistry()
@@ -288,10 +281,9 @@ case "spec":
     config = loadValidatedConfig(registry, from: path)
   } else {
     config = Config()
-    config.tools = ["all"]
-    config.experimental = true
   }
-  print(registry.specJSON(config: config, serverVersion: Runtime.version, instructions: instructions).encoded(pretty: true))
+  print(registry.specJSON(config: config, serverVersion: Runtime.version, instructions: instructions,
+                          fullCatalog: !argv.contains("--config")).encoded(pretty: true))
 
 case "call":
   guard argv.count >= 2 else {
@@ -306,7 +298,7 @@ case "call":
   }
   let registry = makeRegistry()
   var loaded = loadValidatedConfig(registry)
-  if allFlag {
+  if allFlag && !name.hasPrefix("files_") {
     loaded.tools = ["all"]
     loaded.experimental = true
   }

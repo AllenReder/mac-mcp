@@ -12,12 +12,20 @@ import Foundation
 ///
 /// [files]                                      # restrict attachment and import/export paths to these directories
 /// roots = ["~"]
+///
+/// [filesystem]                                 # independent grants for the files group
+/// enabled = false
+/// read_roots = []
 /// ```
-public struct Config: Sendable {
+public struct Config: Sendable, Equatable {
   public var tools: [String] = ["default"]
   public var experimental = false
   public var policy: [String: String] = [:]
   public var fileRoots: [String] = ["~"]
+  /// Independent from attachment import/export. No implicit home directory.
+  public var filesystem = FilesystemConfig()
+  public private(set) var sourcePath = Config.path
+  private var loadedFromDisk = false
 
   public init() {}
 
@@ -29,16 +37,36 @@ public struct Config: Sendable {
   public static func load(from path: String = Config.path) throws -> Config {
     guard FileManager.default.fileExists(atPath: path) else { return Config() }
     let text = try String(contentsOfFile: path, encoding: .utf8)
-    return try parse(text)
+    var config = try parse(text)
+    config.sourcePath = path
+    config.loadedFromDisk = true
+    return config
+  }
+
+  /// Check the actual file again, including edits made while awaiting an approval.
+  public func checkFileGrants() throws {
+    try Task.checkCancellation()
+    if loadedFromDisk, (try? Self.load(from: sourcePath)) != self {
+      throw ToolError(.permissionDenied, "Configuration changed. Check the current folder grants and retry.")
+    }
+  }
+
+  public func fileChangePolicy(tool: String, action: String) -> String {
+    let configured = policy["\(tool).\(action)"] ?? policy[tool] ?? "confirm"
+    if tool == "files_delete" || action == "download" {
+      return configured == "deny" ? "deny" : "confirm"
+    }
+    return configured
   }
 
   public static func parse(_ text: String) throws -> Config {
     let table = try TOML.parse(text)
-    let allowedTopKeys: Set = ["tools", "experimental", "policy", "files"]
+    let allowedTopKeys: Set = ["tools", "experimental", "policy", "files", "filesystem"]
     if let unknown = table.keys.sorted().first(where: { !allowedTopKeys.contains($0) }) {
       throw ToolError.invalid("config.toml: unknown key \"\(unknown)\"")
     }
     var c = Config()
+    if let raw = table["filesystem"] { c.filesystem = try FilesystemConfig(raw) }
     if let raw = table["tools"] {
       guard let t = raw.stringArray else {
         throw ToolError.invalid("config.toml: tools must be an array of strings, e.g. tools = [\"default\"]")

@@ -6,7 +6,7 @@ import Testing
 
 // MARK: - Registration
 
-/// Trimmed tool inventory: keeps only personal-data tools and notify, without Shortcuts-backed tools.
+/// Explicit tool inventory and default exposure.
 @Test func trimmedToolList() throws {
   let registry = ToolRegistry(tools: AllTools.make())
   #expect(registry.tools.map(\.name) == [
@@ -18,7 +18,7 @@ import Testing
     "mail_read", "mail_write", "mail_delete", "mail_send",
     "messages_read", "messages_send",
     "photos_read", "photos_write",
-    "notify",
+    "notify", "files_read", "files_write", "files_delete",
   ])
   var cfg = Config()
   cfg.tools = ["default"]

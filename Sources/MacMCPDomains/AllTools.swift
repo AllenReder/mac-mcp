@@ -13,6 +13,7 @@ public enum AllTools {
     tools += MessagesTools.all
     tools += PhotosTools.all
     tools += NotifyTools.all
+    tools += [FilesTools.read, FilesTools.write, FilesTools.delete]
     return tools
   }
 }
