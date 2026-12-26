@@ -8,6 +8,14 @@ public final class ConfigProvider: @unchecked Sendable {
   private let path: String
   public enum FilePolicy {
     case optional, optionalUntilCreated, required
+
+    public static func http(configPath: String?) throws -> Self {
+      guard let configPath else { return .optionalUntilCreated }
+      guard !configPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        throw ToolError.invalid("MAC_MCP_CONFIG must not be empty for serve-http")
+      }
+      return .required
+    }
   }
 
   private var filePolicy: FilePolicy
@@ -45,17 +53,20 @@ public final class ConfigProvider: @unchecked Sendable {
   public func reloadIfChanged() -> Bool {
     lock.lock()
     defer { lock.unlock() }
-    let m = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-    // After a restricted config appears, losing it must never re-enable the default tools.
-    if filePolicy == .optionalUntilCreated && m != nil { filePolicy = .required }
-    if filePolicy == .required && m == nil {
-      mtime = nil
-      if _lastError == nil { log?("Required config unavailable: \(path)") }
-      _lastError = "Required config unavailable"
-      return false
+    switch filePolicy {
+    case .optional:
+      let m = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+      if m == mtime { return false }
+      mtime = m
+    case .optionalUntilCreated:
+      // Even a dangling symlink counts as a configured policy, never as permission to use defaults.
+      var info = stat()
+      if lstat(path, &info) != 0 && errno == ENOENT { return false }
+      filePolicy = .required
+    case .required:
+      // Re-read HTTP permissions on every request. Symlink mtimes do not track their targets.
+      break
     }
-    if m == mtime { return false }
-    mtime = m
     do {
       let loaded = try Config.load(from: path, required: filePolicy == .required)
       try validator?(loaded)
@@ -64,8 +75,8 @@ public final class ConfigProvider: @unchecked Sendable {
       return true
     } catch {
       let msg = (error as? ToolError)?.message ?? error.localizedDescription
+      if msg != _lastError { log?("Failed to load config \(path): \(msg)") }
       _lastError = msg
-      log?("Failed to load config \(path): \(msg)")
       return false
     }
   }

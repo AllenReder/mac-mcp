@@ -190,14 +190,12 @@ case "serve":
   }
 
 case "serve-http":
-  let registry = makeRegistry()
-  let explicitConfig = ProcessInfo.processInfo.environment["MAC_MCP_CONFIG"] != nil
-  let service = MCPService(
-    registry: registry,
-    configProvider: makeConfigProvider(registry, filePolicy: explicitConfig ? .required : .optionalUntilCreated),
-    permissions: PermissionChecker(),
-    serverVersion: Runtime.version, instructions: instructions, log: { log($0) })
   do {
+    let policy = try ConfigProvider.FilePolicy.http(configPath: ProcessInfo.processInfo.environment["MAC_MCP_CONFIG"])
+    let registry = makeRegistry()
+    let service = MCPService(
+      registry: registry, configProvider: makeConfigProvider(registry, filePolicy: policy),
+      permissions: PermissionChecker(), serverVersion: Runtime.version, instructions: instructions, log: { log($0) })
     let endpoint = try StreamableHTTP(
       arguments: Array(argv.dropFirst()), token: ProcessInfo.processInfo.environment["MAC_MCP_HTTP_TOKEN"],
       service: service, confirmer: LocalConfirmer())

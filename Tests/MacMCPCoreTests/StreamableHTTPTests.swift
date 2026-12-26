@@ -14,7 +14,7 @@ private func endpoint(
   let registry = ToolRegistry(tools: [tool])
   let provider = ConfigProvider(
     path: config ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
-    filePolicy: config == nil ? .optionalUntilCreated : .required, validate: { try registry.validate(config: $0) })
+    filePolicy: try .http(configPath: config), validate: { try registry.validate(config: $0) })
   let service = MCPService(
     registry: registry, configProvider: provider,
     permissions: nil, serverVersion: "test", instructions: "Test", log: { _ in })
@@ -131,4 +131,31 @@ private func post(_ server: StreamableHTTP, _ message: JSON) async throws -> JSO
   #expect(http.current.tools.isEmpty)
   #expect(stdio.reloadIfChanged())
   #expect(stdio.current.tools == ["default"])
+}
+
+@Test func httpRejectsBlankConfigPaths() {
+  for path in ["", "   ", "\t"] {
+    #expect(throws: ToolError.self) { try endpoint(config: path) }
+  }
+}
+
+@Test func httpChecksTheSymlinkTargetBeforeEachToolCall() async throws {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: dir) }
+  let file = dir.appendingPathComponent("policy.toml")
+  let link = dir.appendingPathComponent("config.toml")
+  try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+  let server = try endpoint(config: link.path)
+  let call: JSON = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "access_read"]]
+  #expect(await server.handle(call.data()) == StreamableHTTP.Status.unavailable.response())
+
+  try "tools = [\"access_read\"]".write(to: file, atomically: true, encoding: .utf8)
+  let allowed = try await post(server, call)
+  #expect(allowed["result"]?["structuredContent"]?["value"] == 42)
+  try "tools = []".write(to: file, atomically: true, encoding: .utf8)
+  let denied = try await post(server, call)
+  #expect(denied["result"]?["isError"] == true)
+  try FileManager.default.removeItem(at: file)
+  #expect(await server.handle(call.data()) == StreamableHTTP.Status.unavailable.response())
 }
