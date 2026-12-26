@@ -10,7 +10,7 @@ Swift 原生实现的 macOS 本地 [MCP](https://modelcontextprotocol.io) 服务
 
 ## 特点
 
-- **统一常驻进程持有权限** — 打包为签名的 `.app` 并注册 LaunchAgent，所有 TCC 授权集中在一个后台进程中，多个 MCP 客户端通过本机 Unix socket（`0600`）共用；常驻进程未运行时自动回退到进程内运行。
+- **stdio 客户端共享授权** — 打包为签名的 `.app` 并注册 LaunchAgent，多个 stdio 客户端通过本机 Unix socket（`0600`）共用；常驻进程未运行时自动回退到进程内运行。
 - **按权限边界拆分工具** — 9 个领域共 23 个工具，按 `*_read` / `*_write` / `*_delete` / `*_send` 划分（默认启用 9 个），支持严格参数校验和细粒度 action 策略。
 - **默认安全** — 优先使用公开系统框架（EventKit、Contacts、PhotoKit、UserNotifications），发送和破坏性操作前弹本地确认框，创建类操作支持 `request_id` 幂等。
 - **零外部依赖** — 纯 Swift 实现，直接使用 Swift Package Manager 构建。
@@ -64,6 +64,23 @@ claude mcp add mac -- ~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp
   }
 }
 ```
+
+### 通过 Streamable HTTP 连接（可选）
+
+默认入口和 `serve` 仍然使用 stdio。需要 HTTP 时，在登录 Mac 的用户会话中单独启动以下命令，保持进程运行：
+
+```bash
+export MAC_MCP_HTTP_TOKEN="$(openssl rand -hex 32)"
+~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp serve-http
+```
+
+在客户端选择 Streamable HTTP，地址填 `http://127.0.0.1:8765/mcp`，请求头填 `Authorization: Bearer <令牌>`。上面的命令每次生成新令牌。启动服务前，在同一个终端执行 `printf %s "$MAC_MCP_HTTP_TOKEN" | pbcopy` 复制令牌。长期使用时请将令牌保存在密码管理器中，重启时复用。服务要求至少 32 个不含空格的可打印 ASCII 字符。
+
+要让另一台 Tailscale 设备连接，在启动命令后追加 `--host "$(tailscale ip -4)" --port 8765`，把客户端地址中的 `127.0.0.1` 替换成 Mac 的 Tailscale IPv4。仅允许可信设备访问该端口。服务本身提供明文 HTTP，请仅在回环地址或加密的私有网络上使用，也可以在本机用 HTTPS 反向代理转发。不要直接暴露到公网。
+
+HTTP 和 `serve` 一样在当前进程内执行工具，独立于 stdio 的 LaunchAgent。持有令牌的客户端可以使用配置中启用的所有工具。可通过 `MAC_MCP_CONFIG` 指定单独的配置文件来缩小权限范围。指定的文件缺失或无效时，HTTP 请求返回 503，恢复文件后自动生效。需要确认的操作在 Mac 上弹窗。
+
+此模式使用无状态 JSON 响应。每次 POST 发送一条带 `Content-Length` 的 JSON-RPC 消息（最大 4 MiB）。通知返回 202。无 SSE、进度推送或客户端确认请求，GET 和 DELETE 返回 405。非浏览器客户端应省略 `Origin`，服务仅接受与监听地址匹配的来源。
 
 ### Hermes 及其他 Agent Plugins 客户端
 

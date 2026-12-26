@@ -10,7 +10,7 @@ A native Swift [MCP](https://modelcontextprotocol.io) server for personal data o
 
 ## Features
 
-- **One LaunchAgent owns all permissions** — Ships as a signed `.app` holding macOS TCC grants in a single background process, shared across every MCP client over a local Unix socket (`0600`) with in-process fallback.
+- **Shared permissions for stdio clients** — Ships as a signed `.app` holding macOS TCC grants in a single background process, shared across stdio clients over a local Unix socket (`0600`) with in-process fallback.
 - **Permission-scoped tools** — 23 tools split by domain and boundary (`*_read`, `*_write`, `*_delete`, `*_send`), 9 enabled by default, with strict schema validation and per-action policies.
 - **Safe by default** — Uses public Apple frameworks first (EventKit, Contacts, PhotoKit, UserNotifications), shows a local confirmation dialog before sends or destructive actions, and supports `request_id` idempotency.
 - **Zero dependencies** — Pure Swift, built directly with Swift Package Manager.
@@ -64,6 +64,23 @@ Or add it to any client's JSON config (use an absolute path if `~` is not expand
   }
 }
 ```
+
+### Connect over Streamable HTTP (optional)
+
+The default command and `serve` still use stdio. To enable HTTP, start a separate process in your logged-in Mac session and leave it running.
+
+```bash
+export MAC_MCP_HTTP_TOKEN="$(openssl rand -hex 32)"
+~/Applications/mac-mcp.app/Contents/MacOS/mac-mcp serve-http
+```
+
+Choose Streamable HTTP in the client, use `http://127.0.0.1:8765/mcp` and set `Authorization: Bearer <token>`. The example generates a new token each time. Before starting the listener, copy it from the same shell with `printf %s "$MAC_MCP_HTTP_TOKEN" | pbcopy`. For repeat use, store it in a password manager and reuse it across restarts. The token must contain at least 32 printable ASCII characters without spaces.
+
+For another device on Tailscale, append `--host "$(tailscale ip -4)" --port 8765` to the launch command and replace `127.0.0.1` in the client URL with the Mac’s Tailscale IPv4 address. Restrict the port to trusted devices. The listener speaks plain HTTP. Keep it on loopback or an encrypted private network, or use a local HTTPS reverse proxy. Never expose it directly to the public internet.
+
+Like `serve`, HTTP runs tools in-process, independently of the stdio LaunchAgent. Anyone with the token can use all configured tools. Set `MAC_MCP_CONFIG` to a separate file to narrow access. If the specified file is missing or invalid, HTTP requests return 503 until the file is restored. Confirmation dialogs appear on the Mac.
+
+This mode returns stateless JSON responses. POST one JSON-RPC message with `Content-Length` (up to 4 MiB). Notifications return 202. There is no SSE, progress stream or client elicitation. GET and DELETE return 405. Non-browser clients should omit `Origin`. Only the listener’s own origin is accepted when present.
 
 ### Hermes and other Agent Plugins clients
 
