@@ -78,7 +78,7 @@ export MAC_MCP_HTTP_TOKEN="$(openssl rand -hex 32)"
 
 要让另一台 Tailscale 设备连接，在启动命令后追加 `--host "$(tailscale ip -4)" --port 8765`，把客户端地址中的 `127.0.0.1` 替换成 Mac 的 Tailscale IPv4。仅允许可信设备访问该端口。服务本身提供明文 HTTP，请仅在回环地址或加密的私有网络上使用，也可以在本机用 HTTPS 反向代理转发。不要直接暴露到公网。
 
-HTTP 和 `serve` 一样在当前进程内执行工具，独立于 stdio 的 LaunchAgent。持有令牌的客户端可以使用配置中启用的所有工具。可通过 `MAC_MCP_CONFIG` 指定单独的配置文件来缩小权限范围。需要确认的操作在 Mac 上弹窗。
+HTTP 和 `serve` 一样在当前进程内执行工具，独立于 stdio 的 LaunchAgent。持有令牌的客户端可以使用配置中启用的所有工具。可通过 `MAC_MCP_CONFIG` 指定单独的配置文件来缩小权限范围。指定的文件缺失或无效时，HTTP 请求返回 503，恢复文件后自动生效。需要确认的操作在 Mac 上弹窗。
 
 此模式使用无状态 JSON 响应。每次 POST 发送一条带 `Content-Length` 的 JSON-RPC 消息（最大 4 MiB）。通知返回 202。无 SSE、进度推送或客户端确认请求，GET 和 DELETE 返回 405。非浏览器客户端应省略 `Origin`，服务仅接受与监听地址匹配的来源。
 

@@ -35,7 +35,7 @@ public struct StreamableHTTP: Sendable {
     }
     self.host = host
     self.port = port
-    self.authorization = SHA256.hash(data: Data("Bearer \(token)".utf8))
+    self.authorization = SHA256.hash(data: Data(token.utf8))
     self.service = service
     self.confirmer = confirmer
   }
@@ -72,12 +72,16 @@ public struct StreamableHTTP: Sendable {
         line.utf8.allSatisfy({ $0 == 9 || (32...126).contains($0) })
       else { throw Status.badRequest }
       let key = line[..<colon].lowercased()
+      // Accept can span multiple lines. The only response representation here is JSON.
+      if key == "accept" { continue }
       guard !key.contains(where: \.isWhitespace), headers[key] == nil else { throw Status.badRequest }
       headers[key] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
     }
     if let supplied = headers["origin"], supplied != origin { throw Status.forbidden }
     guard request[1] == "/mcp" else { throw Status.notFound }
-    guard let auth = headers["authorization"], SHA256.hash(data: Data(auth.utf8)) == authorization else {
+    guard let auth = headers["authorization"]?.split(separator: " "), auth.count == 2,
+      auth[0].lowercased() == "bearer", SHA256.hash(data: Data(auth[1].utf8)) == authorization
+    else {
       throw Status.unauthorized
     }
     guard request[0] == "POST" else { throw Status.methodNotAllowed }

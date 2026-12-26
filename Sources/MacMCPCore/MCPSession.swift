@@ -6,6 +6,11 @@ public final class ConfigProvider: @unchecked Sendable {
   private var config: Config
   private var mtime: Date?
   private let path: String
+  public enum FilePolicy {
+    case optional, optionalUntilCreated, required
+  }
+
+  private var filePolicy: FilePolicy
   private let validator: (@Sendable (Config) throws -> Void)?
   private let log: (@Sendable (String) -> Void)?
   private var _lastError: String?
@@ -17,11 +22,12 @@ public final class ConfigProvider: @unchecked Sendable {
   }
 
   public init(
-    path: String = Config.path,
+    path: String = Config.path, filePolicy: FilePolicy = .optional,
     validate: (@Sendable (Config) throws -> Void)? = nil,
     log: (@Sendable (String) -> Void)? = nil
   ) {
     self.path = path
+    self.filePolicy = filePolicy
     self.validator = validate
     self.log = log
     self.config = Config()
@@ -40,10 +46,18 @@ public final class ConfigProvider: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     let m = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    // After a restricted config appears, losing it must never re-enable the default tools.
+    if filePolicy == .optionalUntilCreated && m != nil { filePolicy = .required }
+    if filePolicy == .required && m == nil {
+      mtime = nil
+      if _lastError == nil { log?("Required config unavailable: \(path)") }
+      _lastError = "Required config unavailable"
+      return false
+    }
     if m == mtime { return false }
     mtime = m
     do {
-      let loaded = try Config.load(from: path)
+      let loaded = try Config.load(from: path, required: filePolicy == .required)
       try validator?(loaded)
       config = loaded
       _lastError = nil

@@ -52,8 +52,10 @@ func makeRegistry() -> ToolRegistry {
   return r
 }
 
-func makeConfigProvider(_ registry: ToolRegistry) -> ConfigProvider {
-  let provider = ConfigProvider(validate: { try registry.validate(config: $0) }, log: { log($0) })
+func makeConfigProvider(
+  _ registry: ToolRegistry, filePolicy: ConfigProvider.FilePolicy = .optional
+) -> ConfigProvider {
+  let provider = ConfigProvider(filePolicy: filePolicy, validate: { try registry.validate(config: $0) }, log: { log($0) })
   Runtime.configError = { provider.lastError }
   return provider
 }
@@ -189,8 +191,11 @@ case "serve":
 
 case "serve-http":
   let registry = makeRegistry()
+  let explicitConfig = ProcessInfo.processInfo.environment["MAC_MCP_CONFIG"] != nil
   let service = MCPService(
-    registry: registry, configProvider: makeConfigProvider(registry), permissions: PermissionChecker(),
+    registry: registry,
+    configProvider: makeConfigProvider(registry, filePolicy: explicitConfig ? .required : .optionalUntilCreated),
+    permissions: PermissionChecker(),
     serverVersion: Runtime.version, instructions: instructions, log: { log($0) })
   do {
     let endpoint = try StreamableHTTP(

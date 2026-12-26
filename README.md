@@ -78,7 +78,7 @@ Choose Streamable HTTP in the client, use `http://127.0.0.1:8765/mcp` and set `A
 
 For another device on Tailscale, append `--host "$(tailscale ip -4)" --port 8765` to the launch command and replace `127.0.0.1` in the client URL with the Mac’s Tailscale IPv4 address. Restrict the port to trusted devices. The listener speaks plain HTTP. Keep it on loopback or an encrypted private network, or use a local HTTPS reverse proxy. Never expose it directly to the public internet.
 
-Like `serve`, HTTP runs tools in-process, independently of the stdio LaunchAgent. Anyone with the token can use all configured tools. Set `MAC_MCP_CONFIG` to a separate file to narrow access. Confirmation dialogs appear on the Mac.
+Like `serve`, HTTP runs tools in-process, independently of the stdio LaunchAgent. Anyone with the token can use all configured tools. Set `MAC_MCP_CONFIG` to a separate file to narrow access. If the specified file is missing or invalid, HTTP requests return 503 until the file is restored. Confirmation dialogs appear on the Mac.
 
 This mode returns stateless JSON responses. POST one JSON-RPC message with `Content-Length` (up to 4 MiB). Notifications return 202. There is no SSE, progress stream or client elicitation. GET and DELETE return 405. Non-browser clients should omit `Origin`. Only the listener’s own origin is accepted when present.
 

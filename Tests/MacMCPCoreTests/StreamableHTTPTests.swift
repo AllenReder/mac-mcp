@@ -6,14 +6,17 @@ import Testing
 private let testToken = String(repeating: "a", count: 32)
 
 private func endpoint(
-  _ args: [String] = [], token: String? = testToken, config: String = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+  _ args: [String] = [], token: String? = testToken, config: String? = nil
 ) throws -> StreamableHTTP {
   let tool = ToolSpec(
     name: "access_read", title: "Test", description: "Fixture", group: "core", annotation: .R, params: [],
     actions: [ActionSpec("", "Test", effect: .read) { _, _ in ToolResult(["value": 42]) }])
   let registry = ToolRegistry(tools: [tool])
+  let provider = ConfigProvider(
+    path: config ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
+    filePolicy: config == nil ? .optionalUntilCreated : .required, validate: { try registry.validate(config: $0) })
   let service = MCPService(
-    registry: registry, configProvider: ConfigProvider(path: config, validate: { try registry.validate(config: $0) }),
+    registry: registry, configProvider: provider,
     permissions: nil, serverVersion: "test", instructions: "Test", log: { _ in })
   return try StreamableHTTP(arguments: args, token: token, service: service, confirmer: nil)
 }
@@ -31,14 +34,18 @@ private func endpoint(
 @Test func httpValidatesHeadersBeforeDispatch() throws {
   let server = try endpoint()
   typealias Status = StreamableHTTP.Status
-  func length(_ extra: [String], method: String = "POST", path: String = "/mcp", token: String = testToken) throws -> Int {
-    let lines = ["\(method) \(path) HTTP/1.1", "Host: 127.0.0.1:8765", "authorization: Bearer \(token)",
+  func length(_ extra: [String], method: String = "POST", path: String = "/mcp", auth: String = "Bearer \(testToken)") throws -> Int {
+    let lines = ["\(method) \(path) HTTP/1.1", "Host: 127.0.0.1:8765", "authorization: \(auth)",
                  "Content-Type: application/json; charset=utf-8"] + extra
     return try server.bodyLength(Data(lines.joined(separator: "\r\n").utf8))
   }
   #expect(try length(["Content-Length: 10", "Origin: \(server.origin)"]) == 10)
   #expect(throws: Status.forbidden) { try length(["Origin: https://example.org"]) }
-  #expect(throws: Status.unauthorized) { try length([], token: "wrong") }
+  #expect(try length(["Content-Length: 10", "Accept: application/json", "Accept: text/event-stream"],
+                     auth: "bearer  \(testToken)") == 10)
+  #expect(throws: Status.unauthorized) { try length([], auth: "Bearer \(testToken.uppercased())") }
+  #expect(throws: Status.unauthorized) { try length([], auth: "Basic \(testToken)") }
+  #expect(throws: Status.badRequest) { try length(["Authorization: Bearer \(testToken)"]) }
   #expect(throws: Status.notFound) { try length([], path: "/") }
   #expect(throws: Status.methodNotAllowed) { try length([], method: "GET") }
   #expect(throws: Status.methodNotAllowed) { try length([], method: "DELETE") }
@@ -90,4 +97,38 @@ private func post(_ server: StreamableHTTP, _ message: JSON) async throws -> JSO
   try "tools = [\"unknown\"]".write(to: url, atomically: true, encoding: .utf8)
   let server = try endpoint(config: url.path)
   #expect(await server.handle(call.data()) == StreamableHTTP.Status.unavailable.response())
+}
+
+@Test func missingHTTPConfigCannotRestoreDefaultTools() async throws {
+  let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: url) }
+  let server = try endpoint(config: url.path)
+  let list: JSON = ["jsonrpc": "2.0", "id": 1, "method": "tools/list"]
+  let call: JSON = ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": "access_read"]]
+  #expect(await server.handle(list.data()) == StreamableHTTP.Status.unavailable.response())
+  try "tools = []".write(to: url, atomically: true, encoding: .utf8)
+  let result = try await post(server, list)
+  #expect(result["result"]?["tools"] == .array([]))
+  try FileManager.default.removeItem(at: url)
+  #expect(await server.handle(call.data()) == StreamableHTTP.Status.unavailable.response())
+  #expect(await server.handle(list.data()) == StreamableHTTP.Status.unavailable.response())
+  try "tools = []".write(to: url, atomically: true, encoding: .utf8)
+  let restored = try await post(server, list)
+  #expect(restored["result"]?["tools"] == .array([]))
+}
+
+@Test func onlyHTTPKeepsAnInitiallyOptionalConfigRequiredAfterCreation() throws {
+  let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  let http = ConfigProvider(path: url.path, filePolicy: .optionalUntilCreated)
+  let stdio = ConfigProvider(path: url.path)
+  #expect(http.lastError == nil)
+  try "tools = []".write(to: url, atomically: true, encoding: .utf8)
+  #expect(http.reloadIfChanged())
+  #expect(stdio.reloadIfChanged())
+  try FileManager.default.removeItem(at: url)
+  #expect(!http.reloadIfChanged())
+  #expect(http.lastError != nil)
+  #expect(http.current.tools.isEmpty)
+  #expect(stdio.reloadIfChanged())
+  #expect(stdio.current.tools == ["default"])
 }

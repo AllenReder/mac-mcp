@@ -26,8 +26,8 @@ public struct Config: Sendable {
     return NSHomeDirectory() + "/.config/mac-mcp/config.toml"
   }
 
-  public static func load(from path: String = Config.path) throws -> Config {
-    guard FileManager.default.fileExists(atPath: path) else { return Config() }
+  public static func load(from path: String = Config.path, required: Bool = false) throws -> Config {
+    if !required && !FileManager.default.fileExists(atPath: path) { return Config() }
     let text = try String(contentsOfFile: path, encoding: .utf8)
     return try parse(text)
   }
