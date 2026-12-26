@@ -13,6 +13,8 @@ let usage = """
   Usage:
     mac-mcp                              MCP stdio entrypoint: connect to background agent, or run in-process if unavailable
     mac-mcp serve                        Run MCP over stdio in-process without connecting to the background agent
+    mac-mcp serve-http [--host <IPv4>] [--port <port>]
+                                         Streamable HTTP on 127.0.0.1:8765/mcp (requires MAC_MCP_HTTP_TOKEN)
     mac-mcp agent                        Background agent (launched by launchd)
     mac-mcp install                      Register background agent (must run from inside .app)
     mac-mcp uninstall                    Unregister background agent
@@ -183,6 +185,30 @@ case "serve":
   runApp {
     await serve(inputFD: STDIN_FILENO, output: .standardOutput, registry: registry, provider: provider)
     return 0
+  }
+
+case "serve-http":
+  let registry = makeRegistry()
+  let service = MCPService(
+    registry: registry, configProvider: makeConfigProvider(registry), permissions: PermissionChecker(),
+    serverVersion: Runtime.version, instructions: instructions, log: { log($0) })
+  do {
+    let endpoint = try StreamableHTTP(
+      arguments: Array(argv.dropFirst()), token: ProcessInfo.processInfo.environment["MAC_MCP_HTTP_TOKEN"],
+      service: service, confirmer: LocalConfirmer())
+    unsetenv("MAC_MCP_HTTP_TOKEN")
+    runApp {
+      do {
+        try await endpoint.run()
+        return 0
+      } catch {
+        errPrint("HTTP listener failed: \(error)")
+        return 1
+      }
+    }
+  } catch {
+    errPrint("\(error)")
+    exit(2)
   }
 
 case "agent":

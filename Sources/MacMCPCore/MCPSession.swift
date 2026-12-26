@@ -107,17 +107,11 @@ public final class MCPSession: @unchecked Sendable {
 
   private let reader: LineReader
   private let writer: LineWriter
-  private let registry: ToolRegistry
-  private let configProvider: ConfigProvider
-  private let permissions: PermissionChecking?
+  private let service: MCPService
   private let localConfirmer: Confirmer?
-  private let serverVersion: String
-  private let instructions: String
-  private let log: @Sendable (String) -> Void
 
   private let lock = NSLock()
   private var clientSupportsElicitation = false
-  private var clientName = "unknown"
   private var initialized = false
   private var running: [String: Task<Void, Never>] = [:]
   private var pending: [String: CheckedContinuation<JSON, Never>] = [:]
@@ -130,13 +124,10 @@ public final class MCPSession: @unchecked Sendable {
   ) {
     self.reader = LineReader(fd: inputFD)
     self.writer = LineWriter(output)
-    self.registry = registry
-    self.configProvider = configProvider
-    self.permissions = permissions
+    self.service = MCPService(
+      registry: registry, configProvider: configProvider, permissions: permissions,
+      serverVersion: serverVersion, instructions: instructions, log: log)
     self.localConfirmer = localConfirmer
-    self.serverVersion = serverVersion
-    self.instructions = instructions
-    self.log = log
   }
 
   /// Processes incoming messages until EOF.
@@ -189,38 +180,23 @@ public final class MCPSession: @unchecked Sendable {
     }
     let rid = id!
 
-    let changed = configProvider.reloadIfChanged()
-    switch method {
-    case "initialize":
-      let requested = params["protocolVersion"]?.stringValue ?? Self.supportedVersions[0]
-      let version = Self.supportedVersions.contains(requested) ? requested : Self.supportedVersions[0]
+    let changed = service.configProvider.reloadIfChanged()
+    if method == "initialize" {
+      lock.withLock { clientSupportsElicitation = params["capabilities"]?["elicitation"] != nil }
+    }
+    if method == "tools/call" {
+      let key = idKey(rid)
       lock.withLock {
-        clientSupportsElicitation = params["capabilities"]?["elicitation"] != nil
-        clientName = params["clientInfo"]?["name"]?.stringValue ?? "unknown"
+        running[key] = Task {
+          defer { _ = lock.withLock { running.removeValue(forKey: key) } }
+          let response = await service.response(
+            id: rid, method: method, params: params, confirmer: SessionConfirmer(session: self),
+            progress: progressSink(params["_meta"]?["progressToken"]))
+          if !Task.isCancelled { await writer.send(response) }
+        }
       }
-      log("initialize from \(clientName), protocol \(version), elicitation=\(clientSupportsElicitation)")
-      await reply(
-        rid,
-        [
-          "protocolVersion": .string(version),
-          "capabilities": ["tools": ["listChanged": true]],
-          "serverInfo": ["name": "mac-mcp", "title": "mac-mcp", "version": .string(serverVersion)],
-          "instructions": .string(instructions),
-        ])
-    case "ping":
-      await reply(rid, [:])
-    case "tools/list":
-      await reply(rid, ["tools": registry.listJSON(config: configProvider.current)])
-    case "tools/call":
-      let task = Task { [weak self] in
-        guard let self else { return }
-        await self.callTool(rid, params)
-      }
-      lock.withLock { running[idKey(rid)] = task }
-    default:
-      await writer.send([
-        "jsonrpc": "2.0", "id": rid, "error": ["code": -32601, "message": .string("Method not found: \(method)")],
-      ])
+    } else {
+      await writer.send(await service.response(id: rid, method: method, params: params, confirmer: nil))
     }
     if changed {
       let ready = lock.withLock { initialized }
@@ -228,56 +204,16 @@ public final class MCPSession: @unchecked Sendable {
     }
   }
 
-  private func reply(_ id: JSON, _ result: JSON) async {
-    await writer.send(["jsonrpc": "2.0", "id": id, "result": result])
-  }
-
-  private func callTool(_ rid: JSON, _ params: [String: JSON]) async {
-    defer {
-      _ = lock.withLock { running.removeValue(forKey: idKey(rid)) }
+  private func progressSink(_ token: JSON?) -> MCPService.Progress? {
+    guard let token else { return nil }
+    return { [writer] value, total, msg in
+      Task {
+        await writer.send([
+          "jsonrpc": "2.0", "method": "notifications/progress",
+          "params": JSON.obj(["progressToken": token, "progress": value, "total": total, "message": msg]),
+        ])
+      }
     }
-    guard let name = params["name"]?.stringValue else {
-      await writer.send(["jsonrpc": "2.0", "id": rid, "error": ["code": -32602, "message": "Missing name"]])
-      return
-    }
-    let arguments = params["arguments"]?.objectValue ?? [:]
-    let progressToken = params["_meta"]?["progressToken"]
-    let config = configProvider.current
-    let start = Date()
-    let result = await registry.call(name: name, arguments: arguments, config: config) { tool, action in
-      ToolContext(
-        config: config, toolName: tool.name, actionName: action.name,
-        confirmer: SessionConfirmer(session: self), permissions: self.permissions,
-        progress: progressToken.map { token in
-          { [weak self] value, total, msg in
-            guard let self else { return }
-            Task {
-              await self.writer.send([
-                "jsonrpc": "2.0", "method": "notifications/progress",
-                "params": JSON.obj(["progressToken": token, "progress": value, "total": total, "message": msg]),
-              ])
-            }
-          }
-        })
-    }
-    if Task.isCancelled { return }
-    guard let result else {
-      await writer.send(["jsonrpc": "2.0", "id": rid, "error": ["code": -32602, "message": .string("Unknown tool: \(name)")]])
-      return
-    }
-    let action = arguments["action"]?.stringValue.map { ".\($0)" } ?? ""
-    log(String(format: "call %@%@ %@ %.0fms", name, action, result.isError ? "error" : "ok", Date().timeIntervalSince(start) * 1000))
-    await reply(rid, encode(result))
-  }
-
-  private func encode(_ r: ToolResult) -> JSON {
-    var text = r.structured.encoded()
-    if let s = r.summary { text = s + "\n" + text }
-    var content: [JSON] = [["type": "text", "text": .string(text)]]
-    for img in r.images {
-      content.append(["type": "image", "data": .string(img.data.base64EncodedString()), "mimeType": .string(img.mimeType)])
-    }
-    return ["content": .array(content), "structuredContent": r.structured, "isError": .bool(r.isError)]
   }
 
   // MARK: - Confirmation
@@ -308,7 +244,7 @@ public final class MCPSession: @unchecked Sendable {
         let accepted = result["action"]?.stringValue == "accept" && result["content"]?["confirm"]?.boolValue == true
         return accepted ? .accepted : .declined
       }
-      log("elicitation failed: \(response["error"]?.encoded() ?? "?"), fallback to local")
+      service.log("elicitation failed: \(response["error"]?.encoded() ?? "?"), fallback to local")
     }
     if let local = localConfirmer { return await local.confirm(title: title, message: message) }
     return .unavailable
